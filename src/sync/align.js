@@ -327,7 +327,36 @@ export function keepEpisode(cues, aligned, offsets, duration) {
     else if (aligned[i].end > 0) inside[k]++;
     return k;
   });
-  return aligned.filter((_, i) => past[of[i]] <= inside[of[i]]);
+  const keep = offsets.map((_, k) => past[k] <= inside[k]);
+  // A run that only nudges the offset of a kept one still carries this episode (e.g. a double-length special).
+  for (let k = 1; k < offsets.length; k++) if (!keep[k] && keep[k - 1] && Math.abs(offsets[k][1] - offsets[k - 1][1]) < 5) keep[k] = true;
+  return aligned.filter((_, i) => keep[of[i]]);
+}
+
+// The next episode can also follow with the same offset and land on this one's credits and preview.
+// Snapped lines start exactly on a reference line; a long run near the end that starts on none begins it.
+export function dropNextEpisode(ref, cues, duration, { minRun = 8, tail = 0.8, tol = 0.05 } = {}) {
+  if (ref.kind === 'audio' || !ref.speech?.length || !duration) return cues;
+  const starts = ref.speech.map(([a]) => a).sort((a, b) => a - b);
+  const onLine = (t) => {
+    let lo = 0;
+    let hi = starts.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (starts[mid] < t) lo = mid + 1; else hi = mid;
+    }
+    return [lo - 1, lo].some((k) => k >= 0 && Math.abs(starts[k] - t) <= tol);
+  };
+  const read = (t) => !ref.windows?.length || ref.windows.some(([a, b]) => t >= a && t <= b);
+  let first = -1;
+  let run = 0;
+  for (let i = 0; i < cues.length; i++) {
+    if (!read(cues[i].start)) continue;
+    if (onLine(cues[i].start)) { run = 0; continue; }
+    if (!run++) first = i;
+    if (run >= minRun && cues[first].start >= duration * tail) return cues.slice(0, first);
+  }
+  return cues;
 }
 
 // A run that switches offset without landing on reference speech of its own (e.g. song lyrics

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { syncCues, snapLines, keepOrder, keepEvidence, keepCut, keepEpisode, insertedRuns, referenceSignal, coverage, BIN } from '../src/sync/align.js';
+import { syncCues, snapLines, keepOrder, keepEvidence, keepCut, keepEpisode, dropNextEpisode, insertedRuns, referenceSignal, coverage, BIN } from '../src/sync/align.js';
 
 function randomCues(n, seed = 1) {
   let s = seed;
@@ -153,6 +153,29 @@ test('the previous episode at the start of a multi-episode file does not drop th
   const aligned = cues.map((c) => ({ ...c, start: c.start - 1350, end: c.end - 1350 }));
   const kept = keepEpisode(cues, aligned, [[10, -1350]], 1300);
   assert.equal(kept.length, 6);
+});
+
+test('a double-length file whose offset only shifts slightly mid-episode keeps the rest of this episode', () => {
+  const cues = [10, 20, 30, 700, 710, 1250, 1400, 1410, 1420, 1430, 1440].map((t) => ({ start: t, end: t + 2, text: String(t) }));
+  const offsets = [[10, 0.5], [700, 0.8]];
+  const aligned = cues.map((c, i) => ({ ...c, start: c.start + (i < 3 ? 0.5 : 0.8), end: c.end + (i < 3 ? 0.5 : 0.8) }));
+  const kept = keepEpisode(cues, aligned, offsets, 1300).filter((c) => c.start < 1300);
+  assert.deepEqual(kept.map((c) => c.text), ['10', '20', '30', '700', '710', '1250']);
+});
+
+test('dropNextEpisode cuts the next episode landing on the credits, not unmatched lyrics early on', () => {
+  const ref = { kind: 'embedded', windows: [[0, 1400]], speech: [] };
+  const cues = [];
+  for (let t = 5; t < 1100; t += 10) {
+    const lyric = t < 90;
+    if (!lyric) ref.speech.push([t, t + 2]);
+    cues.push({ start: lyric ? t + 3 : t, end: t + 2, text: String(t) });
+  }
+  const next = Array.from({ length: 12 }, (_, i) => ({ start: 1150 + i * 9, end: 1152 + i * 9, text: `n${i}` }));
+  for (let t = 1150.5; t < 1300; t += 5) ref.speech.push([t, t + 4]);
+  const out = dropNextEpisode(ref, [...cues, ...next], 1300);
+  assert.equal(out.length, cues.length);
+  assert.equal(dropNextEpisode({ ...ref, kind: 'audio' }, [...cues, ...next], 1300).length, cues.length + next.length);
 });
 
 test('snaps sloppily timed lines onto the reference lines after syncing', () => {

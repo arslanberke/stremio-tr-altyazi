@@ -4,7 +4,7 @@ import { fetchJson } from './http.js';
 import { parseStremioId, episodeMatches, releaseScore } from './episode.js';
 import { decodeText, strayCyrillic, parseSubtitle, toSrt, flattenOverlaps, extendForReading, textShingles, sameTranslation } from './subformat.js';
 import { unpack, pickFile } from './archive.js';
-import { keepEpisode } from './sync/align.js';
+import { keepEpisode, dropNextEpisode } from './sync/align.js';
 import { offload } from './sync/offload.js';
 import { referenceFromVideo, referenceFromSubtitle } from './sync/reference.js';
 import * as os from './sources/opensubtitles.js';
@@ -243,7 +243,7 @@ function episodeSpan(name) {
 export async function buildSubtitle(token) {
   const { c, t: target, v } = decodeToken(token);
   const video = completeVideo(target, v);
-  const o = await cached('out', `v26:${token}:${videoKey(video)}`, 30 * 86400, async () => {
+  const o = await cached('out', `v27:${token}:${videoKey(video)}`, 30 * 86400, async () => {
     const cues = await loadCandidate(c, target);
     if (!cues.length) throw new Error('empty subtitle');
     const ref = await getReference(video, target);
@@ -254,7 +254,7 @@ export async function buildSubtitle(token) {
     // A multi-episode file (also one inside a pack, named "pack.zip") is searched across its whole length and cut down to this video.
     const multi = ref.duration && cues.at(-1).end > ref.duration * 1.5;
     const r = await offload('syncCues', [ref, cues, multi ? { maxShift: cues.at(-1).end } : {}]);
-    if (multi && r.confident) r.cues = keepEpisode(cues, r.cues, r.offsets, ref.duration).filter((x) => x.end > 0 && x.start < ref.duration).map((x) => ({ ...x, start: Math.max(0, x.start) }));
+    if (multi && r.confident) r.cues = dropNextEpisode(ref, keepEpisode(cues, r.cues, r.offsets, ref.duration), ref.duration).filter((x) => x.end > 0 && x.start < ref.duration).map((x) => ({ ...x, start: Math.max(0, x.start) }));
     else if (r.confident) r.cues = r.cues.filter((x) => x.end > 0);
     const check = await offload('driftReport', [ref, r.cues]);
     if (r.confident && ref.kind !== 'audio' && config.leadShift) r.cues = r.cues.map((x) => ({ ...x, start: x.start + config.leadShift, end: x.end + config.leadShift }));
