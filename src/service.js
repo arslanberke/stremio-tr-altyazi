@@ -151,7 +151,7 @@ async function getReference(video, target) {
           // Two names for one file (e.g. a renamed copy) are read once.
           const ref = await cached('ref-file', `v5:${hit.size}:${hit.name}`, 30 * 86400, async () => referenceFromVideo(await torbox.streamUrl(hit)), Boolean);
           if (ref) {
-            log('ref', ref.kind, 'from torbox', hit.name);
+            log('ref', ref.kind, 'from torbox', hit.name, `item=${hit.itemId} file=${hit.fileId}`);
             return ref;
           }
         }
