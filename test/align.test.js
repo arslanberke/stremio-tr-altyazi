@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { syncCues, snapLines, keepOrder, keepEvidence, keepCut, keepEpisode, dropNextEpisode, insertedRuns, referenceSignal, coverage, BIN } from '../src/sync/align.js';
+import { syncCues, snapLines, keepOrder, keepEvidence, keepCut, keepEpisode, dropNextEpisode, episodePart, insertedRuns, referenceSignal, coverage, BIN } from '../src/sync/align.js';
 
 function randomCues(n, seed = 1) {
   let s = seed;
@@ -304,4 +304,12 @@ test('refineLines aligns a short cold open at a different offset without double 
   assert.ok(Math.abs(r.cues[0].start - 9.7) < 0.5, `expected ~9.7, got ${r.cues[0].start}`);
   assert.ok(Math.abs(r.cues[7].start - 76.0) < 0.5, `expected ~76.0, got ${r.cues[7].start}`);
   assert.ok(Math.abs(r.cues[8].start - 174) < 0.5, `expected ~174, got ${r.cues[8].start}`);
+});
+
+test('episodePart keeps only the stretch a fit puts on the video', () => {
+  const cues = Array.from({ length: 100 }, (_, i) => ({ start: i * 30, end: i * 30 + 2, text: `l${i}` }));
+  const part = episodePart(cues, 1, -1500, 1400, 60);
+  assert.equal(part[0].start, 1470);
+  assert.equal(part.at(-1).start, 2940);
+  assert.ok(part.every((c) => c.start - 1500 > -60 && c.start - 1500 < 1460));
 });

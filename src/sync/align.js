@@ -333,6 +333,11 @@ export function keepEpisode(cues, aligned, offsets, duration) {
   return aligned.filter((_, i) => keep[of[i]]);
 }
 
+// The stretch of a multi-episode file that a (weak) whole-file fit puts on this video, with some margin.
+export function episodePart(cues, ratio, offset, duration, margin = 60) {
+  return cues.filter((c) => c.start * ratio + offset > -margin && c.start * ratio + offset < duration + margin);
+}
+
 // The next episode can also follow with the same offset and land on this one's credits and preview.
 // Snapped lines start exactly on a reference line; a long run near the end that starts on none begins it.
 export function dropNextEpisode(ref, cues, duration, { minRun = 8, tail = 0.8, tol = 0.05 } = {}) {
