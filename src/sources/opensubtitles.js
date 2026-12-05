@@ -83,8 +83,10 @@ async function viaStremio(fileId, c) {
     if (!c.legacy) return null;
   }
   // Anime found under OpenSubtitles' own (absolute) numbering is listed there under that numbering.
+  // Long-running anime (e.g. Shippuden) are only indexed there as season 1 + absolute episode.
   const ids = c.season == null ? [`movie/${c.imdb}`]
-    : [...new Set([`series/${c.imdb}:${c.season}:${c.episode}`, c.osEpisode != null && `series/${c.imdb}:${c.osSeason}:${c.osEpisode}`].filter(Boolean))];
+    : [...new Set([`series/${c.imdb}:${c.season}:${c.episode}`, c.osEpisode != null && `series/${c.imdb}:${c.osSeason}:${c.osEpisode}`,
+      c.absolute && `series/${c.imdb}:1:${c.absolute}`].filter(Boolean))];
   for (const id of ids) {
     try {
       const d = await cached('os-v3', id, 6 * 3600, () => fetchJson(`https://opensubtitles-v3.strem.io/subtitles/${id}.json`));

@@ -166,7 +166,8 @@ async function getReference(video, target) {
         const list = [...await os.search(q), ...(title ? await os.search({ ...q, title }) : [])];
         const m = list.find((c) => c.hashMatch && c.lang === 'en') || list.find((c) => c.hashMatch);
         if (m) {
-          const cues = parseSubtitle(decodeText(await os.download(m.ref, m)), { fps: m.fps });
+          const ctx = await episodeContext(target.imdb, target.season, target.episode);
+          const cues = parseSubtitle(decodeText(await os.download(m.ref, { absolute: ctx.longRunning && ctx.absolute, ...m })), { fps: m.fps });
           const ref = referenceFromSubtitle(cues, `opensubtitles-${m.lang}`);
           if (ref) {
             log('ref from opensubtitles hash match', m.release);
@@ -185,7 +186,7 @@ async function getReference(video, target) {
             && episodeMatches(c.fileName, target.season, target.episode, ctx) !== false));
         const best = list.map((c) => ({ c, s: releaseScore(video.filename, c.release) })).sort((a, b) => b.s - a.s)[0];
         if (best && best.s >= 5) {
-          const cues = parseSubtitle(decodeText(await os.download(best.c.ref, best.c)), { fps: best.c.fps });
+          const cues = parseSubtitle(decodeText(await os.download(best.c.ref, { absolute: ctx.longRunning && ctx.absolute, ...best.c })), { fps: best.c.fps });
           const ref = referenceFromSubtitle(cues, 'same-release');
           if (ref) {
             log('ref from same-release subtitle', best.c.release);
@@ -210,11 +211,12 @@ function wrap(text, max = 42) {
 
 async function loadCandidate(c, target) {
   const src = { opensubtitles: os, subdl, subsource, altyazidb, local }[c.source];
-  const buf = await src.download(c.ref, { imdb: target.imdb, season: target.season, episode: target.episode, ...c });
+  const ctx = await episodeContext(target.imdb, target.season, target.episode);
+  const buf = await src.download(c.ref, { imdb: target.imdb, season: target.season, episode: target.episode, absolute: ctx.longRunning && ctx.absolute, ...c });
   const files = unpack(buf, c.fileName || 'sub.srt');
   // A special found by title carries its own numbering (e.g. S01E00), so the file isn't checked against ours.
   const f = c.titleMatch ? pickFile(files, null, null)
-    : pickFile(files, target.season, target.episode, await episodeContext(target.imdb, target.season, target.episode));
+    : pickFile(files, target.season, target.episode, ctx);
   if (!f) throw new Error('no matching episode file in archive');
   const cues = parseSubtitle(decodeText(f.data), { fps: c.fps });
   const span = episodeSpan(f.name);
