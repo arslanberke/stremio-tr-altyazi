@@ -217,7 +217,9 @@ export function refineLines(refSig, cues, ratio, offset, { range = 30, penalty =
   let prev = new Float64Array(D);
   let cur = new Float64Array(D);
   const clampBin = (t) => Math.min(refSig.length, Math.max(0, Math.round(t / BIN)));
+  // A long note (e.g. translator credits over the opening song) isn't dialogue and would pull its neighbours off.
   const lineScore = (c, k) => {
+    if (c.end - c.start > 15) return 0;
     const off = offset + (k - R) * BIN;
     const s = Math.min(refSig.length, Math.max(0, Math.floor((c.start * ratio + off) / BIN)));
     const e = Math.min(refSig.length, Math.max(s, Math.ceil((c.end * ratio + off) / BIN)));

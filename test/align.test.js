@@ -313,3 +313,14 @@ test('episodePart keeps only the stretch a fit puts on the video', () => {
   assert.equal(part.at(-1).start, 2940);
   assert.ok(part.every((c) => c.start - 1500 > -60 && c.start - 1500 < 1460));
 });
+
+test('a long credits line over the opening song does not pull the cold open off the video', () => {
+  const cold = [[35.7, 37.5], [58, 58.7], [59.8, 60.6], [62.1, 63.2]].map(([start, end], i) => ({ start, end, text: `c${i}` }));
+  const body = randomCues(250).map((c) => ({ ...c, start: c.start + 150, end: c.end + 150 }));
+  const ref = asRef([...cold, ...body], [[0, body.at(-1).end + 5]]);
+  const sub = [...cold, { start: 63.9, end: 154.1, text: 'Çeviren: x' }, ...body];
+  const r = syncCues(ref, sub);
+  assert.ok(r.confident);
+  assert.ok(Math.abs(r.cues[0].start - 35.7) < 0.3);
+  assert.ok(Math.abs(r.cues[4].start - 63.9) < 0.3);
+});
