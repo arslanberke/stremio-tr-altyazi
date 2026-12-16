@@ -245,7 +245,7 @@ function episodeSpan(name) {
 export async function buildSubtitle(token) {
   const { c, t: target, v } = decodeToken(token);
   const video = completeVideo(target, v);
-  const o = await cached('out', `v34:${token}:${videoKey(video)}`, 30 * 86400, async () => {
+  const o = await cached('out', `v35:${token}:${videoKey(video)}`, 30 * 86400, async () => {
     const cues = await loadCandidate(c, target);
     if (!cues.length) throw new Error('empty subtitle');
     const ref = await getReference(video, target);
@@ -265,6 +265,8 @@ export async function buildSubtitle(token) {
     }
     if (multi && r.confident) r.cues = dropNextEpisode(ref, keepEpisode(part, r.cues, r.offsets, ref.duration), ref.duration).filter((x) => x.end > 0 && x.start < ref.duration).map((x) => ({ ...x, start: Math.max(0, x.start) }));
     else if (r.confident) r.cues = r.cues.filter((x) => x.end > 0);
+    // Cut down to this video, a fit that leaves (almost) nothing was a chance match with the wrong part.
+    if (multi && r.confident && r.cues.length < Math.min(20, part.length / 2)) r = { ...r, confident: false, cues };
     const check = await offload('driftReport', [ref, r.cues]);
     if (r.confident && ref.kind !== 'audio' && config.leadShift) r.cues = r.cues.map((x) => ({ ...x, start: x.start + config.leadShift, end: x.end + config.leadShift }));
     log('sync', c.source, c.release, `ref=${ref.kind}`, `method=${r.method || '-'}`, `ratio=${r.ratio?.toFixed(4)}`, `offset=${r.offset?.toFixed(1)}`, `z=${r.z?.toFixed(1)}`, r.confident ? 'OK' : 'LOW', `cuts=${JSON.stringify(r.offsets || [])}`, `snapped=${r.snapped ?? 0}/${r.cues.length}`, check ? `matched=${(check.matched * 100).toFixed(0)}% drift=${JSON.stringify(check.drift)}` : '');

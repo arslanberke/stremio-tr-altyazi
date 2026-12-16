@@ -203,7 +203,7 @@ export function refineChunks(refSig, cues, ratio, offset, { chunk = 120, range =
 // timeline only jumps where the reference clearly supports a cut. Jumping backwards in
 // time (curStart < prevEnd) also pays the positive reference mass of the overlapped
 // stretch so Viterbi cannot double-count a dense region (e.g. an OP/ED song) twice.
-export function refineLines(refSig, cues, ratio, offset, { range = 30, penalty = 150 } = {}) {
+export function refineLines(refSig, cues, ratio, offset, { range = 30, penalty = 150, starts = null } = {}) {
   const pre = new Float64Array(refSig.length + 1);
   const posPre = new Float64Array(refSig.length + 1);
   for (let i = 0; i < refSig.length; i++) {
@@ -271,6 +271,7 @@ export function refineLines(refSig, cues, ratio, offset, { range = 30, penalty =
   keepEvidence(refSig, cues, offs, ratio);
   keepOrder(cues, offs, ratio);
   keepCut(refSig, cues, offs, ratio);
+  keepLineFit(cues, offs, ratio, starts);
   const cut = insertedRuns(cues, offs, ratio);
   const out = cues.map((c, i) => (cut.has(i) ? { ...c, start: -1, end: -0.5 } : { ...c, start: c.start * ratio + offs[i], end: c.end * ratio + offs[i] }));
   for (let i = 1, p = out[0].end > 0 ? 0 : -1; i < out.length; i++) {
@@ -383,6 +384,44 @@ export function keepEvidence(refSig, cues, offs, ratio = 1, minBins = 10) {
     }
     if (fresh < minBins) for (let m = i; m <= j; m++) offs[m] = offs[i - 1];
     i = j;
+  }
+}
+
+// Song lyrics the reference doesn't subtitle can fit a stretch of dialogue by line density alone
+// (e.g. an opening song pulled onto a cold open the translation lacks). Lines of a real cut start
+// on the reference's lines; a run that jumps without doing so keeps a neighbour's offset if it fits there.
+export function keepLineFit(cues, offs, ratio = 1, starts = null, { jump = 5, tol = 1, minFit = 0.5 } = {}) {
+  if (!starts?.length) return;
+  const s = [...starts].sort((a, b) => a - b);
+  const near = (t) => {
+    let lo = 0;
+    let hi = s.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (s[mid] < t) lo = mid + 1; else hi = mid;
+    }
+    return Math.min(Math.abs(s[lo] - t), lo ? Math.abs(s[lo - 1] - t) : Infinity);
+  };
+  const at = (i, o, key = 'start') => cues[i][key] * ratio + o;
+  const runs = [];
+  for (let i = 0; i < cues.length; i++) {
+    let j = i;
+    while (j + 1 < cues.length && offs[j + 1] === offs[i]) j++;
+    runs.push([i, j]);
+    i = j;
+  }
+  for (let r = 0; r < runs.length; r++) {
+    const [i, j] = runs[r];
+    const o = offs[i];
+    const around = [runs[r - 1], runs[r + 1]].filter(Boolean).map(([a]) => offs[a]);
+    if (!around.length || around.some((x) => Math.abs(x - o) <= jump)) continue;
+    let fit = 0;
+    for (let m = i; m <= j; m++) if (near(at(m, o)) <= tol) fit++;
+    if (fit >= minFit * (j - i + 1)) continue;
+    const lo = i ? at(i - 1, offs[i - 1], 'end') - 0.2 : 0;
+    const hi = j + 1 < cues.length ? at(j + 1, offs[j + 1]) + 0.2 : Infinity;
+    const o2 = around.find((x) => at(i, x) >= lo && at(j, x, 'end') <= hi);
+    if (o2 !== undefined) for (let m = i; m <= j; m++) offs[m] = o2;
   }
 }
 
@@ -548,8 +587,9 @@ export function snapLines(ref, cues, { tol = 1, ambiguity = 0.3 } = {}) {
 export function syncCues(ref, cues, opts = {}) {
   if (!cues.length || !ref.speech.length) return { cues, confident: false };
   const g = globalAlign(ref, cues, opts);
+  const starts = ref.kind === 'audio' ? null : ref.speech.map(([a]) => a);
   if (g.z >= 6) {
-    const { cues: refined, offsets } = refineLines(g.refSig, cues, g.ratio, g.offset, { range: opts.lineRange ?? 90 });
+    const { cues: refined, offsets } = refineLines(g.refSig, cues, g.ratio, g.offset, { range: opts.lineRange ?? 90, starts });
     const s = snapLines(ref, refined);
     return { cues: s.cues, confident: true, method: 'overlap', offsets, snapped: s.snapped, ...strip(g) };
   }
@@ -560,7 +600,7 @@ export function syncCues(ref, cues, opts = {}) {
   }
   // A text track of the file itself is precise: a weaker peak still counts if most lines then land on its lines.
   if (ref.kind !== 'audio' && g.z >= 4.5) {
-    const { cues: refined, offsets } = refineLines(g.refSig, cues, g.ratio, g.offset, { range: opts.lineRange ?? 90 });
+    const { cues: refined, offsets } = refineLines(g.refSig, cues, g.ratio, g.offset, { range: opts.lineRange ?? 90, starts });
     const s = snapLines(ref, refined);
     if (driftReport(ref, s.cues).matched >= 0.75) return { cues: s.cues, confident: true, method: 'checked', offsets, snapped: s.snapped, ...strip(g) };
   }

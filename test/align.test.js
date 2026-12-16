@@ -324,3 +324,16 @@ test('a long credits line over the opening song does not pull the cold open off 
   assert.ok(Math.abs(r.cues[0].start - 35.7) < 0.3);
   assert.ok(Math.abs(r.cues[4].start - 63.9) < 0.3);
 });
+
+test('opening song lyrics stay on the song when the translation lacks the cold open', () => {
+  const cold = [[5.5, 6.7], [11.3, 12], [12.6, 14.2], [14.5, 17.5], [17.8, 20.1], [23.9, 26.4], [26.9, 28.9], [28.9, 32], [35.3, 38.1], [41.2, 42], [42.7, 44.1], [44.1, 45.8]]
+    .map(([start, end], i) => ({ start, end, text: `c${i}` }));
+  const body = randomCues(250).map((c) => ({ ...c, start: c.start + 130, end: c.end + 130 }));
+  const ref = asRef([...cold, ...body], [[0, body.at(-1).end + 5]]);
+  const lyrics = [[86.4, 88.7], [88.9, 93.3], [94.7, 100.6], [101.1, 106.7], [108.6, 111.4], [111.4, 114.5], [114.5, 120.4], [120.5, 126.5], [126.5, 132.4]]
+    .map(([start, end], i) => ({ start, end, text: `s${i}` }));
+  const r = syncCues(ref, [...lyrics, ...body]);
+  assert.ok(r.confident);
+  assert.ok(Math.abs(r.cues[0].start - 86.4) < 0.3, `lyrics at ${r.cues[0].start}`);
+  assert.ok(Math.abs(r.cues[9].start - body[0].start) < 0.3);
+});
