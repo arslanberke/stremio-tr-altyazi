@@ -68,6 +68,11 @@ export function episodeMatches(name, season, episode, ctx = {}) {
 const normTitle = (t) => String(t || '').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
 
 // Specials are numbered differently on each site; their episode title is what they share.
+// Trailers, teasers and promos come with the film's title but are a few minutes long.
+export function isPromo(name) {
+  return /(^|[^a-z])(trailer(?![ ._-]?park)|teaser|special[ ._-]?look|first[ ._-]?look|sneak[ ._-]?peek|featurette|promo)([^a-z]|$)/i.test(String(name || ''));
+}
+
 export function titleMatches(candidate, title) {
   const t = normTitle(title);
   if (t.length < 4) return false;

@@ -1,7 +1,7 @@
 import { config } from './config.js';
 import { cached } from './cache.js';
 import { fetchJson } from './http.js';
-import { parseStremioId, episodeMatches, releaseScore } from './episode.js';
+import { parseStremioId, episodeMatches, releaseScore, isPromo } from './episode.js';
 import { decodeText, strayCyrillic, parseSubtitle, toSrt, flattenOverlaps, extendForReading, textShingles, sameTranslation } from './subformat.js';
 import { unpack, pickFile } from './archive.js';
 import { keepEpisode, dropNextEpisode, episodePart } from './sync/align.js';
@@ -135,7 +135,7 @@ export async function findCandidates(target, video, mt = false) {
     all = sameEpisode(en.flat().filter((c) => c.lang === 'en')).map((c) => ({ ...c, mt: true }));
   }
   const seen = new Set();
-  all = all.filter((c) => !seen.has(`${c.source}:${c.ref}`) && seen.add(`${c.source}:${c.ref}`));
+  all = all.filter((c) => !seen.has(`${c.source}:${c.ref}`) && seen.add(`${c.source}:${c.ref}`) && !(target.season == null && (isPromo(c.release) || isPromo(c.fileName))));
   for (const c of all) c.rank = (c.hashMatch ? 100 : 0) + (c.source === 'local' ? 5 : 0) + releaseScore(video.filename, c.release) * 3 + Math.log10(1 + c.downloads) + (c.pack ? -1 : 0) + (c.ai ? -4 : 0)
     + (/\b(cd ?[12]|[12] ?cd)\b/i.test(c.release) ? -4 : 0) + (/\b(cam|ts|telesync|screener|scr)\b/i.test(c.release) ? -3 : 0);
   return all.sort((x, y) => y.rank - x.rank);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseEpisode, episodeMatches, parseStremioId, titleMatches } from '../src/episode.js';
+import { parseEpisode, episodeMatches, parseStremioId, titleMatches, isPromo } from '../src/episode.js';
 import { pickFile } from '../src/archive.js';
 
 test('parses common episode formats', () => {
@@ -62,4 +62,13 @@ test('titleMatches finds a special by its episode title across numberings', () =
   assert.equal(titleMatches('Inside Derry #10', 'Inside Derry #1'), false);
   assert.equal(titleMatches('The Pilot', 'Pilot'), true);
   assert.equal(titleMatches('anything', 'Ep'), false);
+});
+
+test('trailer and promo subtitles are recognised', () => {
+  assert.ok(isPromo('Avengers Doomsday Special Look.Turkish'));
+  assert.ok(isPromo('Avengers.Doomsday.Teaser.Trailer.tr.srt'));
+  assert.ok(isPromo('The.Odyssey.2026.Official_Trailer'));
+  assert.ok(!isPromo('Avengers.Doomsday.2026.CAM-Rip-BOTHD.1080p.Turkish'));
+  assert.ok(!isPromo('The.Odyssey.2026.IMAX.1080p.BluRay.DDP5.1.x264-FaS'));
+  assert.ok(!isPromo('Trailer.Park.Boys.The.Movie.2006.DVDRip'));
 });
