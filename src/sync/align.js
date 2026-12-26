@@ -417,9 +417,11 @@ export function keepLineFit(cues, offs, ratio = 1, starts = null, { jump = 5, to
     if (!around.length || around.some((x) => Math.abs(x - o) <= jump)) continue;
     let fit = 0;
     for (let m = i; m <= j; m++) if (near(at(m, o)) <= tol) fit++;
-    if (fit >= minFit * (j - i + 1)) continue;
     const lo = i ? at(i - 1, offs[i - 1], 'end') - 0.2 : 0;
     const hi = j + 1 < cues.length ? at(j + 1, offs[j + 1]) + 0.2 : Infinity;
+    // Landing on top of the neighbours' lines (dense dialogue fits anything) needs the jump even less.
+    const clash = at(i, o) < lo - 1 || at(j, o, 'end') > hi + 1;
+    if (!clash && fit >= minFit * (j - i + 1)) continue;
     const o2 = around.find((x) => at(i, x) >= lo && at(j, x, 'end') <= hi);
     if (o2 !== undefined) for (let m = i; m <= j; m++) offs[m] = o2;
   }
