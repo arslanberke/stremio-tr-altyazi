@@ -99,9 +99,41 @@ async function viaStremio(fileId, c) {
   return null;
 }
 
+// Stremio's addon also lists subtitles the API search misses (Shippuden's are filed under
+// season 1 + absolute number), so its listing is a candidate source of its own.
+export async function searchStremio({ imdb, season, episode, absolute, longRunning, languages = 'tur' }) {
+  if (!imdb) return [];
+  const ids = season == null ? [[`movie/${imdb}`]]
+    : [[`series/${imdb}:${season}:${episode}`], ...(longRunning && absolute && !(season === 1 && episode === absolute) ? [[`series/${imdb}:1:${absolute}`, 1, absolute]] : [])];
+  const lists = await Promise.all(ids.map(async ([id, osSeason, osEpisode]) => {
+    const d = await cached('os-v3', id, 6 * 3600, () => fetchJson(`https://opensubtitles-v3.strem.io/subtitles/${id}.json`)).catch(() => ({}));
+    return (d.subtitles || []).filter((x) => languages.split(',').includes(x.lang)).map((x) => ({
+      source: 'opensubtitles',
+      ref: `v3:${x.id}`,
+      lang: { tur: 'tr', eng: 'en' }[x.lang] || x.lang,
+      release: x.movieReleaseName || '',
+      fileName: x.subtitleFileName || '',
+      fps: Number(x.fpsMilli) > 0 ? Number(x.fpsMilli) / 1000 : null,
+      hashMatch: false,
+      downloads: 0,
+      legacy: String(x.id),
+      imdb,
+      season,
+      episode,
+      loose: osEpisode != null,
+      ...(osEpisode != null && { osSeason, osEpisode }),
+    }));
+  }));
+  return lists.flat();
+}
+
 export async function download(fileId, c) {
   return cached('os-file', fileId, 30 * 86400, async () => {
     const v3 = await viaStremio(fileId, c);
+    if (String(fileId).startsWith('v3:')) {
+      if (!v3?.length) throw new Error('not on the Stremio OpenSubtitles addon');
+      return v3.toString('base64');
+    }
     if (v3?.length) return v3.toString('base64');
     await login();
     const d = await fetchJson(`${BASE}/download`, {

@@ -118,6 +118,7 @@ export async function findCandidates(target, video, mt = false) {
     subsource.search(q).catch((e) => (log('subsource search', e.message), [])),
     altyazidb.search({ ...q, ...ctx }).catch((e) => (log('altyazidb search', e.message), [])),
     ...alt.map((e) => os.search({ ...q, languages: 'tr', osSeason: 1, osEpisode: e }).catch(osErr)),
+    os.searchStremio({ ...q, ...ctx }).catch(osErr),
   ]);
   const m = (n) => episodeMatches(n, target.season, target.episode, ctx);
   const nums = [target.episode, ctx.absolute].filter(Boolean);
@@ -125,7 +126,9 @@ export async function findCandidates(target, video, mt = false) {
     .some(([, a, b]) => nums.some((n) => Number(a) <= n && n <= Number(b) && Number(b) - Number(a) < 400));
   const sameEpisode = (list) => (target.season == null ? list : list.filter((c) => c.titleMatch || (c.loose ? m(c.release) === true || m(c.fileName) === true || covers(c.release) : true)
     && ((c.loose && covers(c.release)) || (m(c.release) !== false && m(c.fileName) !== false))));
-  let all = sameEpisode(results.flat().filter((c) => c.lang === 'tr'));
+  const flat = results.flat();
+  const legacy = new Set(flat.filter((c) => c.source === 'opensubtitles' && !String(c.ref).startsWith('v3:') && c.legacy).map((c) => c.legacy));
+  let all = sameEpisode(flat.filter((c) => c.lang === 'tr' && !(String(c.ref).startsWith('v3:') && legacy.has(c.legacy))));
   if (!all.length || mt) {
     const en = await Promise.all([
       os.search({ ...q, videoHash: video.videoHash, languages: 'en' }).catch(osErr),
